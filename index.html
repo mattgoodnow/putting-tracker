@@ -59,19 +59,23 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:
 .chart-wrap{width:100%;overflow:hidden}
 .chart-wrap svg{width:100%;height:auto;display:block}
 .session-metrics{margin-top:10px}
-.session-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
-.distance-result{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 9px;text-align:center;min-width:0}
-.distance-result strong{display:block;font-size:1.15rem;color:var(--pink)}
-.distance-result span{display:block;color:var(--muted);font-size:.78rem}
-.distance-result small{display:block;color:var(--muted);font-size:.72rem;margin-top:2px}
+.session-breakdown{margin-top:10px}
+.compare-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.compare-list{display:grid;grid-template-columns:1fr;gap:8px}
+.compare-option{display:flex;align-items:center;gap:9px;background:var(--panel2);padding:10px 12px;border-radius:10px}
+.compare-option input{width:18px;height:18px;accent-color:var(--blue)}
+.compare-wrap{overflow-x:auto;margin-top:12px}
+.compare-wrap table{min-width:520px}
+.compare-wrap th:not(:first-child),.compare-wrap td:not(:first-child){text-align:center}
+.session-average{background:var(--panel2);border-radius:12px;padding:12px;margin:10px 0}
+.session-average strong{display:block;font-size:1.5rem;color:var(--pink)}
+.session-average span{font-size:.8rem;color:var(--muted)}
 .notice{background:var(--panel2);border:1px solid var(--blue);border-radius:14px;padding:16px;margin-bottom:14px}
 .notice strong{display:block;margin-bottom:5px}
 button:disabled{opacity:.45}
-.progress{height:9px;background:var(--panel2);border-radius:20px;overflow:hidden;margin:12px 0}
-.progress>div{height:100%;background:linear-gradient(90deg,var(--blue),var(--pink),var(--orange));border-radius:20px}
 dialog{max-width:420px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);padding:22px}
 dialog::backdrop{background:rgba(0,0,0,.72)}dialog h2{font-size:1.3rem}
-@media(min-width:600px){main{padding-top:22px}.card{padding:20px}.metric-grid{grid-template-columns:1fr 1fr}.session-breakdown{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:600px){main{padding-top:22px}.card{padding:20px}.metric-grid{grid-template-columns:1fr 1fr}.compare-list{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -85,7 +89,6 @@ dialog::backdrop{background:rgba(0,0,0,.72)}dialog h2{font-size:1.3rem}
     <div id="noSession" class="notice hidden"><strong>Your 600-putt block is complete.</strong>Your completed session is saved in history. Start another block whenever you're ready.<div class="smallrow"><button class="secondary" id="startSessionBtn" type="button">Start new 600-putt session</button></div></div>
     <div class="card" id="recordCard">
       <div class="sessionhead"><h2 id="sessionTitle">Current session</h2><strong id="sessionProgress">0 / 600</strong></div>
-      <div class="progress"><div id="sessionProgressBar" style="width:0%"></div></div>
       <p class="note" id="sessionDateNote"></p>
       <label class="label" for="distance" style="margin-top:16px">Putting distance</label>
       <select id="distance"></select>
@@ -108,6 +111,11 @@ dialog::backdrop{background:rgba(0,0,0,.72)}dialog h2{font-size:1.3rem}
     <div class="card"><h2>Session graphs</h2><p class="note">Each point represents one individual session, from oldest to newest. Sessions are never combined. The vertical axis is labeled in the statistic's units.</p><div id="graphs" class="metric-grid"></div></div>
     <div class="card">
       <h2>Session history</h2><div id="history"></div>
+      <h2 style="margin-top:22px">Compare sessions</h2>
+      <p class="note">Select two or more sessions to compare their results side by side.</p>
+      <div id="compareOptions" class="compare-list"></div>
+      <div class="compare-controls"><button class="secondary" id="compareBtn" type="button">Compare selected sessions</button><span id="compareMessage" class="note" aria-live="polite"></span></div>
+      <div id="comparison"></div>
       <div class="smallrow"><button class="secondary" id="exportBtn" type="button">Export backup (JSON)</button><button class="secondary danger" id="clearBtn" type="button">Delete all data</button></div>
       <p class="note">Export creates a backup file you can keep. Deleting all data cannot be undone unless you have a backup.</p>
     </div>
@@ -156,7 +164,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}dialog h2{font-size:1.3rem}
       for(const d of DISTANCES){m+=counts[d].made;a+=counts[d].attempts;if(a && m/a+1e-10>=threshold)result=d;}
       return result;
     };
-    return {attempts,made,percent:attempts?made/attempts*100:null,average:averageDistance(counts),most,mostIntermediate,floor70:floor(.7),floor80:floor(.8),floor90:floor(.9),aggregate80:aggregate(.8),aggregate90:aggregate(.9)};
+    return {attempts,made,average:averageDistance(counts),most,mostIntermediate,floor70:floor(.7),floor80:floor(.8),floor90:floor(.9),aggregate80:aggregate(.8),aggregate90:aggregate(.9)};
   }
   function tableHTML(counts) {
     const rows=DISTANCES.filter(d=>(counts[d]?.attempts||0)>0);
@@ -164,7 +172,6 @@ dialog::backdrop{background:rgba(0,0,0,.72)}dialog h2{font-size:1.3rem}
     return '<table><thead><tr><th>Distance</th><th>Made</th><th>Attempts</th><th>Make %</th></tr></thead><tbody>'+rows.map(d=>{let c=counts[d];return `<tr><td>${d} ft</td><td>${c.made}</td><td>${c.attempts}</td><td>${pct(c.made,c.attempts)}</td></tr>`}).join('')+'</tbody></table>';
   }
   const statDefs = [
-    ['percent','Overall Putting Percentage','Success rate (%)',0,100,'%'],
     ['most','Most Putts','Distance (feet)',0,40,' ft'],
     ['mostIntermediate','Most Intermediate Putts','Distance (feet)',0,40,' ft'],
     ['floor70','All-Distance Floor · 70%','Qualifying distance (feet)',0,40,' ft'],
@@ -174,9 +181,10 @@ dialog::backdrop{background:rgba(0,0,0,.72)}dialog h2{font-size:1.3rem}
     ['aggregate90','All-Distance Ceiling · 90%','Qualifying distance (feet)',0,40,' ft'],
     ['average','Average Putting Distance','Average distance (feet)',0,40,' ft']
   ];
-  function metricValue(s,key){const v=s.stats[key];return v==null?'—':key==='percent'?v.toFixed(1)+'%':key==='average'?v.toFixed(2)+' ft':v+' ft';}
+  function metricValue(s,key){const v=s.stats[key];return v==null?'—':key==='average'?v.toFixed(2)+' ft':v+' ft';}
   function metricsHTML(st) {
     const labels=[
+      ['Average Putting Distance',st.average===null?null:st.average.toFixed(2)+' ft'],
       ['Most putts',st.most],
       ['Most intermediate putts',st.mostIntermediate],
       ['All-Distance Floor · 70%',st.floor70],
@@ -185,15 +193,53 @@ dialog::backdrop{background:rgba(0,0,0,.72)}dialog h2{font-size:1.3rem}
       ['All-Distance Ceiling · 80%',st.aggregate80],
       ['All-Distance Ceiling · 90%',st.aggregate90]
     ];
-    return '<table><thead><tr><th>Statistic</th><th>Result</th></tr></thead><tbody>'+labels.map(([name,val])=>`<tr><td>${name}</td><td>${val==null?'—':val+' ft'}</td></tr>`).join('')+'</tbody></table>';
+    return '<table><thead><tr><th>Statistic</th><th>Result</th></tr></thead><tbody>'+labels.map(([name,val])=>`<tr><td>${name}</td><td>${val==null?'—':(name==='Average Putting Distance'?val:val+' ft')}</td></tr>`).join('')+'</tbody></table>';
   }
   function distanceBreakdownHTML(counts) {
     const rows=DISTANCES.filter(d=>(counts[d]?.attempts||0)>0);
     if(!rows.length)return '<div class="empty">No distance results recorded.</div>';
-    return rows.map(d=>{
+    return '<table><thead><tr><th>Distance</th><th>Made</th><th>Attempts</th><th>Make %</th></tr></thead><tbody>'+rows.map(d=>{
       const c=counts[d];
-      return `<div class="distance-result"><span>${d} feet</span><strong>${pct(c.made,c.attempts)}</strong><small>${c.made} made · ${c.attempts} attempts</small></div>`;
+      return `<tr><td>${d} ft</td><td>${c.made}</td><td>${c.attempts}</td><td>${pct(c.made,c.attempts)}</td></tr>`;
+    }).join('')+'</tbody></table>';
+  }
+  function sessionList() {
+    const completed=[...data.sessions].sort((a,b)=>new Date(a.date)-new Date(b.date));
+    const list=completed.map((s,i)=>({...s,label:'Session '+(i+1),live:false}));
+    if(data.current) list.push({...data.current,label:'Current session',live:true});
+    return list;
+  }
+  function renderHistory() {
+    const list=sessionList();
+    if(!list.length) $('history').innerHTML='<div class="empty">No sessions yet. Your current session will appear here as soon as you record a putt.</div>';
+    else $('history').innerHTML=[...list].reverse().map(s=>{
+      const ss=statsFor(s.counts);
+      return `<div class="session"><div class="sessionhead"><strong>${s.live?'Current session':'Session'} · ${dateLabel(s.date)}</strong><strong style="color:var(--blue)">${ss.attempts} / ${GOAL} putts</strong></div><div class="session-average"><strong>${ss.average===null?'—':ss.average.toFixed(2)+' ft'}</strong><span>Average Putting Distance · per attempt</span></div><small>${ss.made} made of ${ss.attempts} putts${s.live?' · In progress':''}</small><div class="session-metrics">${metricsHTML(ss)}</div><h3 style="font-size:.95rem;margin:14px 0 0">Putting percentage by distance</h3><div class="session-breakdown">${distanceBreakdownHTML(s.counts)}</div></div>`;
     }).join('');
+    $('compareOptions').innerHTML=list.length?list.map((s,i)=>`<label class="compare-option"><input type="checkbox" class="compare-check" value="${String(s.id)}"><span>${s.live?'Current session':'Session'} · ${dateLabel(s.date)} (${countAttempts(s.counts)} putts)</span></label>`).join(''):'<div class="empty">Complete or start recording a session to compare results.</div>';
+    $('comparison').innerHTML='';
+    $('compareMessage').textContent='';
+  }
+  function compareSelected() {
+    const ids=[...document.querySelectorAll('.compare-check:checked')].map(el=>el.value);
+    if(ids.length<2){$('compareMessage').textContent='Select at least two sessions.';return;}
+    const chosen=sessionList().filter(s=>ids.includes(String(s.id)));
+    const rows=[
+      ['Putts attempted',s=>countAttempts(s.counts)],
+      ['Made',s=>countMade(s.counts)],
+      ['Missed',s=>countAttempts(s.counts)-countMade(s.counts)],
+      ['Average Putting Distance',s=>{const v=averageDistance(s.counts);return v===null?'—':v.toFixed(2)+' ft';}],
+      ['Most putts',s=>statsFor(s.counts).most===null?'—':statsFor(s.counts).most+' ft'],
+      ['Most intermediate putts',s=>statsFor(s.counts).mostIntermediate===null?'—':statsFor(s.counts).mostIntermediate+' ft'],
+      ['All-Distance Floor · 70%',s=>statsFor(s.counts).floor70===null?'—':statsFor(s.counts).floor70+' ft'],
+      ['All-Distance Floor · 80%',s=>statsFor(s.counts).floor80===null?'—':statsFor(s.counts).floor80+' ft'],
+      ['All-Distance Floor · 90%',s=>statsFor(s.counts).floor90===null?'—':statsFor(s.counts).floor90+' ft'],
+      ['All-Distance Ceiling · 80%',s=>statsFor(s.counts).aggregate80===null?'—':statsFor(s.counts).aggregate80+' ft'],
+      ['All-Distance Ceiling · 90%',s=>statsFor(s.counts).aggregate90===null?'—':statsFor(s.counts).aggregate90+' ft'],
+      ...DISTANCES.filter(d=>chosen.some(s=>(s.counts[d]?.attempts||0)>0)).map(d=>[`${d} ft make %`,s=>{const c=s.counts[d]||{made:0,attempts:0};return c.attempts?`${pct(c.made,c.attempts)} (${c.made}/${c.attempts})`:'—';}])
+    ];
+    $('comparison').innerHTML='<div class="compare-wrap"><table><thead><tr><th>Statistic</th>'+chosen.map(s=>`<th>${s.live?'Current':dateLabel(s.date)}</th>`).join('')+'</tr></thead><tbody>'+rows.map(([label,fn])=>`<tr><td>${label}</td>${chosen.map(s=>`<td>${fn(s)}</td>`).join('')}</tr>`).join('')+'</tbody></table></div>';
+    $('compareMessage').textContent=chosen.length+' sessions compared.';
   }
   function graphSVG(values, key, min, max, suffix) {
     const W=330,H=190,L=42,R=10,T=12,B=42, pw=W-L-R,ph=H-T-B;
@@ -203,7 +249,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}dialog h2{font-size:1.3rem}
     svg+=`<line x1="${L}" y1="${T}" x2="${L}" y2="${H-B}" stroke="#91a0c0"/><line x1="${L}" y1="${H-B}" x2="${W-R}" y2="${H-B}" stroke="#91a0c0"/>`;
     const valid=values.map((v,i)=>({v,i})).filter(o=>o.v!==null&&Number.isFinite(o.v));
     if(valid.length>1) svg+=`<polyline fill="none" stroke="#00d9ff" stroke-width="2.5" points="${valid.map(o=>`${x(o.i)},${y(o.v)}`).join(' ')}"/>`;
-    valid.forEach(o=>{svg+=`<circle cx="${x(o.i)}" cy="${y(o.v)}" r="3.5" fill="#ff42c8"><title>Session ${o.i+1}: ${o.v}${suffix}</title></circle>`;});
+    valid.forEach(o=>{const label=key==='average'?o.v.toFixed(1):Number(o.v.toFixed(1));const labelY=Math.max(T+10,y(o.v)-9);svg+=`<circle cx="${x(o.i)}" cy="${y(o.v)}" r="3.5" fill="#ff42c8"><title>Session ${o.i+1}: ${o.v}${suffix}</title></circle><text x="${x(o.i)}" y="${labelY}" fill="#f3f5ff" font-size="9" font-weight="700" text-anchor="middle">${label}</text>`;});
     const tickIndices=[...new Set([0,Math.floor((n-1)/2),n-1])].filter(i=>i>=0&&i<n);
     tickIndices.forEach(i=>{svg+=`<text x="${x(i)}" y="${H-25}" fill="#aeb8d0" font-size="9" text-anchor="middle">${i+1}</text>`;});
     svg+=`<text x="${L+pw/2}" y="${H-8}" fill="#aeb8d0" font-size="10" text-anchor="middle">Sessions (oldest → newest)</text></svg>`;
@@ -229,17 +275,11 @@ dialog::backdrop{background:rgba(0,0,0,.72)}dialog h2{font-size:1.3rem}
       const c=currentCounts(), d=Number(distanceSelect.value), one=c[d], n=countAttempts(c);
       $('sessionTitle').textContent='Session · '+dateLabel(data.current.date);
       $('sessionProgress').textContent=`${n} / ${GOAL}`;
-      $('sessionProgressBar').style.width=(n/GOAL*100)+'%';
       $('sessionDateNote').textContent='Started '+dateTimeLabel(data.current.date)+'.';
       $('madeCount').textContent=one.made;$('attemptCount').textContent=one.attempts;$('missCount').textContent=one.attempts-one.made;$('percent').textContent=pct(one.made,one.attempts);
       $('sessionTable').innerHTML=tableHTML(c);
     } else {$('sessionTable').innerHTML='<div class="empty">Your last session is complete. Start a new block when you are ready.</div>';}
-    const hist=$('history');
-    if(!data.sessions.length) hist.innerHTML='<div class="empty">No completed sessions yet. Each completed 600-putt block will appear here.</div>';
-    else hist.innerHTML=[...data.sessions].sort((a,b)=>new Date(b.date)-new Date(a.date)).map(s=>{
-      const ss=statsFor(s.counts);
-      return `<div class="session"><div class="sessionhead"><strong>Session · ${dateLabel(s.date)}</strong><strong style="color:var(--blue)">${ss.percent===null?'—':ss.percent.toFixed(1)+'%'}</strong></div><small>${ss.made} made of ${ss.attempts} putts · Average distance: ${ss.average===null?'—':ss.average.toFixed(2)+' ft'}</small><div class="session-metrics">${metricsHTML(ss)}</div><h3 style="font-size:.95rem;margin:14px 0 0">Putting percentage by distance</h3><div class="session-breakdown">${distanceBreakdownHTML(s.counts)}</div></div>`;
-    }).join('');
+    renderHistory();
     const graphSessions=[...data.sessions].sort((a,b)=>new Date(a.date)-new Date(b.date));
     if(data.current && countAttempts(data.current.counts)>0) graphSessions.push({...data.current,live:true});
     const graphData=graphSessions.map(s=>({...s,stats:statsFor(s.counts)}));
@@ -279,6 +319,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}dialog h2{font-size:1.3rem}
   distanceSelect.addEventListener('change',render);
   $('recordTab').addEventListener('click',()=>show('record'));
   $('statsTab').addEventListener('click',()=>{show('stats');render()});
+  $('compareBtn').addEventListener('click',compareSelected);
   $('exportBtn').addEventListener('click',()=>{
     const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='putting-tracker-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
