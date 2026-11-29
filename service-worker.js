@@ -1,4 +1,4 @@
-const CACHE_NAME = "putting-tracker-v3";
+const CACHE_NAME = "putting-tracker-v4";
 const APP_FILES = [
   "./",
   "./index.html",
